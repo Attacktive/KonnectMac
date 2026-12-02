@@ -95,6 +95,10 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 		willInstallUpdateOnQuit item: SUAppcastItem,
 		immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
 	) -> Bool {
+		guard updater.automaticallyDownloadsUpdates else {
+			return false
+		}
+
 		immediateInstallHandler()
 
 		return true
