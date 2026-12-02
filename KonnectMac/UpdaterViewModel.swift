@@ -17,6 +17,16 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 		}
 	}
 
+	@Published var automaticallyDownloadsUpdates: Bool = false {
+		didSet {
+			guard let updater = updaterController?.updater, updater.automaticallyDownloadsUpdates != automaticallyDownloadsUpdates else {
+				return
+			}
+
+			updater.automaticallyDownloadsUpdates = automaticallyDownloadsUpdates
+		}
+	}
+
 	@Published private(set) var isAvailable: Bool = false
 
 	private var updaterController: SPUStandardUpdaterController?
@@ -61,6 +71,15 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 				}
 			}
 			.store(in: &cancellables)
+
+		controller.updater.publisher(for: \.automaticallyDownloadsUpdates)
+			.receive(on: RunLoop.main)
+			.sink { [weak self] enabled in
+				if self?.automaticallyDownloadsUpdates != enabled {
+					self?.automaticallyDownloadsUpdates = enabled
+				}
+			}
+			.store(in: &cancellables)
 	}
 
 	func checkForUpdates() {
@@ -69,5 +88,15 @@ final class UpdaterViewModel: NSObject, ObservableObject, SPUUpdaterDelegate {
 		}
 
 		updaterController.checkForUpdates(nil)
+	}
+
+	func updater(
+		_ updater: SPUUpdater,
+		willInstallUpdateOnQuit item: SUAppcastItem,
+		immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
+	) -> Bool {
+		immediateInstallHandler()
+
+		return true
 	}
 }

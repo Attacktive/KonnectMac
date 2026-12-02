@@ -16,8 +16,10 @@
     <string>$(SPARKLE_FEED_URL)</string>
     <key>SUPublicEDKey</key>
     <string>$(SPARKLE_PUBLIC_KEY)</string>
-    <key>SUAllowsAutomaticUpdates</key>
-    <false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>

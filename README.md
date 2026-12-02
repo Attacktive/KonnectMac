@@ -35,7 +35,7 @@ Open the disk image and drag **KonnectMac** into **Applications** before launchi
 
 > **Note:** Releases are ad-hoc signed, not Developer ID signed or notarized. macOS may block the first launch; only approve it in **System Settings → Privacy & Security** if you trust the download. Sparkle signatures authenticate update archives but do not remove Gatekeeper warnings.
 
-Use **Check for Updates…** in the menu bar popover or **Preferences → About** to check manually. **Preferences → General → Updates** controls automatic checks; Sparkle asks for permission before enabling them and prompts before installing updates.
+KonnectMac checks for and installs updates automatically by default. When an automatic update is ready, the app relaunches immediately, even during a file transfer. To keep automatic checks but choose when to install, turn off **Automatically install updates and relaunch** in **Preferences → General → Updates**. You can also disable automatic checks or use **Check for Updates…** in the menu bar popover or **Preferences → About**.
 
 Existing installations without Sparkle need one manual installation of an updater-enabled release. Later releases can update in place.
 

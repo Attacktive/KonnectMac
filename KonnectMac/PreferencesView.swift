@@ -66,6 +66,10 @@ struct GeneralTab: View {
 					Toggle("Automatically check for updates", isOn: $updaterViewModel.automaticallyChecksForUpdates)
 						.toggleStyle(.checkbox)
 						.disabled(!updaterViewModel.isAvailable)
+
+					Toggle("Automatically install updates and relaunch", isOn: $updaterViewModel.automaticallyDownloadsUpdates)
+						.toggleStyle(.checkbox)
+						.disabled(!updaterViewModel.isAvailable || !updaterViewModel.automaticallyChecksForUpdates)
 				}
 
 				.padding(6)
