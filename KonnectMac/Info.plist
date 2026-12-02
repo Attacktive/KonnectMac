@@ -47,6 +47,11 @@
             </dict>
             <key>NSMessage</key>
             <string>openFilesService</string>
+            <key>NSRequiredContext</key>
+            <dict>
+                <key>NSServiceCategory</key>
+                <string>public.item</string>
+            </dict>
             <key>NSSendTypes</key>
             <array>
                 <string>public.file-url</string>
