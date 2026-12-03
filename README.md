@@ -39,6 +39,8 @@ KonnectMac checks for and installs updates automatically by default. When an aut
 
 Existing installations without Sparkle need one manual installation of an updater-enabled release. Later releases can update in place.
 
+The Finder service **Send to Phone via KonnectMac** is now **Send to Device via KonnectMac**. If you customized the old service, check the new entry under **System Settings → Keyboard → Keyboard Shortcuts → Services** after upgrading. You may need to enable it or reassign your shortcut.
+
 ## Features
 
 Features depend on the peer's advertised capabilities and enabled plugins; not every peer supports every feature.

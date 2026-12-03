@@ -154,7 +154,7 @@ private struct DeviceCard: View {
 				}
 				.frame(maxWidth: .infinity)
 
-				ActionChip("Ring Device", icon: "location") {
+				ActionChip("Ring", icon: "location") {
 					(device.plugins["findmyphone"] as? FindMyPhonePlugin)?.ringDevice()
 				}
 				.frame(maxWidth: .infinity)
@@ -403,12 +403,14 @@ private struct SectionLabel: View {
 	}
 }
 
+let genericDeviceSymbol = "laptopcomputer.and.iphone"
+
 func iconForDeviceType(_ type: String) -> String {
 	switch type.lowercased() {
 	case "phone", "smartphone": return "iphone"
 	case "tablet": return "ipad"
 	case "desktop": return "desktopcomputer"
 	case "laptop": return "laptopcomputer"
-	default: return "desktopcomputer.and.iphone"
+	default: return genericDeviceSymbol
 	}
 }

@@ -56,11 +56,11 @@ class Device: ObservableObject, Identifiable {
 	var peerIncomingCapabilities = Set<String>()
 	var capabilityObserverConnectionId: ObjectIdentifier?
 
-	init(id: String, name: String, type: String? = nil) {
+	init(id: String, name: String, type: String? = nil, config: Config = .shared) {
 		self.id = id
 		self.name = name
-		self.type = type ?? Config.shared.savedDeviceType(for: id) ?? "unknown"
-		if Config.shared.isPaired(deviceId: id) {
+		self.type = type ?? config.savedDeviceType(for: id) ?? "unknown"
+		if config.isPaired(deviceId: id) {
 			self.connectionState = .paired
 		}
 	}

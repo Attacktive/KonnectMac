@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import XCTest
 @testable import KonnectMac
@@ -29,7 +30,22 @@ final class DeviceManagerTests: XCTestCase {
 		let identity = try XCTUnwrap(DeviceManager.connectionIdentity(from: packet))
 
 		let device = Device(id: UUID().uuidString, name: identity.deviceName, type: identity.deviceType)
-		XCTAssertNotEqual(iconForDeviceType(device.type), iconForDeviceType("phone"))
+		let symbol = iconForDeviceType(device.type)
+		XCTAssertNotEqual(symbol, iconForDeviceType("phone"))
+		XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil))
+	}
+
+	func testDeviceWithoutAdvertisedTypeRestoresSavedTabletType() throws {
+		let suite = "KonnectMacTests.\(UUID().uuidString)"
+		let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+
+		let config = Config(defaults: defaults)
+		let id = UUID().uuidString
+		config.saveDeviceType("tablet", for: id)
+
+		let device = Device(id: id, name: "Drawing tablet", config: config)
+		XCTAssertEqual(device.type, "tablet")
 	}
 
 	func testIdentityReceiptStopsIncomingIdentityTimeout() throws {

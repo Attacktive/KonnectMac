@@ -7,7 +7,7 @@ struct PreferencesView: View {
 				.tabItem { Label("General", systemImage: "gearshape") }
 
 			DevicesTab()
-				.tabItem { Label("Devices", systemImage: "desktopcomputer.and.iphone") }
+				.tabItem { Label("Devices", systemImage: genericDeviceSymbol) }
 
 			PluginsTab()
 				.tabItem { Label("Plugins", systemImage: "puzzlepiece") }

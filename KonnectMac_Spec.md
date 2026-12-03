@@ -333,7 +333,7 @@ On connect, both devices exchange clipboard state. The one with the newer `times
 {"type":"kdeconnect.findmyphone.request","body":{}}
 ```
 
-**UI:** "Ring Device" in the menu bar requests an alert on the connected device. The peer must support ringing for the alert to sound.
+**UI:** "Ring" in the menu bar requests an alert on the connected device. The peer must support ringing for the alert to sound.
 
 **Capabilities:**
 - Incoming: `kdeconnect.findmyphone.request`
@@ -522,7 +522,7 @@ KonnectMac/
 │  📞 Call Alerts            [✓]   │
 │  ─────────────────────────────── │
 │  🔔 Ping Device                  │
-│  🔔 Ring Device                  │
+│  🔔 Ring                         │
 │  ─────────────────────────────── │
 │  ⚙ Preferences...                │
 │  ─────────────────────────────── │
