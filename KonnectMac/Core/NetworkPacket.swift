@@ -132,7 +132,7 @@ struct AnyCodable: Codable {
 }
 
 extension AnyCodable {
-	/// Best-effort `UInt16` port extraction from a value that may be `Int`, `Int64`, `Double`, or `String` depending on the phone's KDE Connect implementation (different Android versions / forks JSON-encode `payloadTransferInfo.port` inconsistently).
+	/// KDE Connect implementations (including Android versions and forks) can encode `payloadTransferInfo.port` as `Int`, `Int64`, `Double`, or `String`.
 	/// Returns `nil` if the value isn't representable as a port.
 	func asPort() -> UInt16? {
 		if let i = value as? Int, let p = UInt16(exactly: i) {

@@ -45,7 +45,7 @@
             <key>NSMenuItem</key>
             <dict>
                 <key>default</key>
-                <string>Send to Phone via KonnectMac</string>
+                <string>Send to Device via KonnectMac</string>
             </dict>
             <key>NSMessage</key>
             <string>openFilesService</string>

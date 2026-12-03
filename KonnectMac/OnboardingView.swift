@@ -34,7 +34,7 @@ struct OnboardingView: View {
 					.foregroundStyle(.white)
 					.fixedSize()
 
-				Text("Connect your Android\nphone to your Mac")
+				Text("Connect your devices\nto your Mac\nFeatures vary by device.")
 					.font(.system(size: 12))
 					.foregroundStyle(.white.opacity(0.7))
 					.multilineTextAlignment(.center)
@@ -67,15 +67,17 @@ struct OnboardingView: View {
 						.foregroundStyle(.secondary)
 						.padding(.bottom, 20)
 
-					// Step 1 — Android prerequisite
-					StepRow(number: 1, icon: "iphone.and.arrow.forward", color: .purple) {
-						Text("Install KDE Connect on Android")
+					StepRow(number: 1, icon: "antenna.radiowaves.left.and.right", color: .purple) {
+						Text("Install KDE Connect on your other device")
 							.font(.system(size: 13, weight: .semibold))
 
-						Text("Available on Play Store and F-Droid.\nBoth devices must be on the same WiFi network.")
+						Text("For automatic discovery, connect both devices to the same local network. For another network, use a reachable IP address.")
 							.font(.system(size: 11))
 							.foregroundStyle(.secondary)
 							.fixedSize(horizontal: false, vertical: true)
+
+						Link("Download KDE Connect", destination: URL(string: "https://kdeconnect.kde.org/download.html")!)
+							.font(.system(size: 11))
 					}
 
 					StepDivider()
@@ -97,7 +99,7 @@ struct OnboardingView: View {
 						}
 
 						if notificationGranted != true {
-							Text("Required to show phone notifications on your Mac.")
+							Text("Required to show notifications from another device on your Mac.")
 								.font(.system(size: 11))
 								.foregroundStyle(.secondary)
 
@@ -171,7 +173,7 @@ struct OnboardingView: View {
 									.help("Copy to clipboard")
 								}
 
-								Text("Requires USB debugging. Reboot phone after.")
+								Text("Requires USB debugging. Restart the Android device afterward.")
 									.font(.system(size: 10))
 									.foregroundStyle(.secondary)
 
@@ -246,7 +248,7 @@ struct OnboardingView: View {
 									.background(Capsule().fill(.secondary.opacity(0.12)))
 							}
 
-							Text("Enter your phone\u{2019}s Tailscale IP for cross-network discovery.")
+							Text("Enter your other device\u{2019}s Tailscale IP for cross-network discovery.")
 								.font(.system(size: 11))
 								.foregroundStyle(.secondary)
 								.fixedSize(horizontal: false, vertical: true)

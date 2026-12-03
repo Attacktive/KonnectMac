@@ -547,7 +547,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 	}
 }
 
-// MARK: - Services (Right-Click > Services > Send to Phone)
+// MARK: - Finder file sharing service
 
 extension AppDelegate {
 	@objc func openFilesService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {

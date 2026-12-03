@@ -7,11 +7,10 @@ class SharePlugin: PluginProtocol {
 	let device: Device
 
 	/// Tail of the per-device receive chain.
-	/// Every new incoming-file packet awaits the previous receive's completion before connecting to the phone.
+	/// Each incoming file waits for the previous receive to finish before connecting to the sender.
 	///
-	/// This matches KDE Connect Android's `CompositeUploadFileJob` protocol: when the phone shares multiple files (Share Sheet always uses this path, even for one file, via SEND_MULTIPLE), it binds ONE listener on a single port and sends every share packet up front, then loops calling `accept()` to serve the files one at a time.
-	/// If we connected in parallel, we'd race on that single port — only one connection would be accepted, the others would sit in the kernel backlog and fail their TLS handshakes with errSSLInternal (-9810).
-	/// Worse, the phone's job state ends up wedged, breaking subsequent in-app shares too until the job times out on the phone side.
+	/// KDE Connect Android's `CompositeUploadFileJob` announces all files up front but serves them sequentially from one port, even for a single file shared via SEND_MULTIPLE.
+	/// Parallel connections can stall in the listener backlog, fail TLS with errSSLInternal (-9810), and block subsequent shares until the job times out.
 	///
 	/// The chain self-trims: each task only retains the immediately-previous task until its own `await` returns, so the in-memory chain never grows beyond two.
 	private var receiveChain: Task<Void, Never>?
@@ -32,8 +31,7 @@ class SharePlugin: PluginProtocol {
 	/// Prevents zombie sockets from holding file handles and ports forever.
 	private static let totalTimeout: TimeInterval = 30 * 60
 
-	/// How long we wait for the phone to open the TCP connection back to us after we've sent the share packet.
-	/// Generous because the phone may be queueing multiple incoming files.
+	/// Allow time for a receiver that is queueing multiple files to connect back after the share packet.
 	private static let acceptTimeout: TimeInterval = 120
 
 	/// TLS handshake hard cap.
@@ -95,7 +93,7 @@ class SharePlugin: PluginProtocol {
 
 		if let text = packet.body["text"]?.value as? String {
 			KLog.log("[Share] Received text (\(text.utf8.count) bytes)")
-			// Prevent ClipboardPlugin from echoing this text back to the phone
+			// Prevent ClipboardPlugin from echoing the text back to the sender.
 			if let clipboardPlugin = device.plugins["clipboard"] as? ClipboardPlugin {
 				clipboardPlugin.lastReceivedContent = text
 			}
@@ -134,8 +132,7 @@ class SharePlugin: PluginProtocol {
 				return
 			}
 
-			// Chain after any in-flight receive so we connect to the phone's listener sequentially.
-			// Phone's CompositeUploadFileJob expects exactly one TCP connection at a time on the shared port — see `receiveChain` doc above.
+			// Serialize connections to the sender's listener; see `receiveChain`.
 			let previousTail = self.receiveChain
 			let waitingForPrevious = previousTail != nil
 			if waitingForPrevious {
@@ -160,7 +157,7 @@ class SharePlugin: PluginProtocol {
 	}
 
 	/// Tunables for send retry.
-	/// Same rationale as receive retry — phone-side TLS endpoint can hiccup on a fresh handshake; retrying with a new socket + port + share packet usually works on the next attempt.
+	/// Retry transient handshake failures with a fresh socket, port, and share packet.
 	private static let sendRetryAttempts = 5
 	private static let sendRetryInitialBackoffMs: UInt32 = 200
 
@@ -278,7 +275,7 @@ class SharePlugin: PluginProtocol {
 		}
 	}
 
-	/// Runs one full send attempt: bind a fresh server socket, announce the new port to the phone via the supplied `sendPacket` closure, accept the phone's connection, TLS handshake, stream the file.
+	/// Bind a fresh server socket, announce its port via `sendPacket`, then accept the receiver's connection and stream over TLS.
 	/// Returns a result that the retry loop interprets.
 	///
 	/// This is `nonisolated` so the retry loop on the background queue can call it without bouncing back through MainActor for every step.
@@ -333,8 +330,7 @@ class SharePlugin: PluginProtocol {
 			return .retryable("listen() failed errno=\(errno)")
 		}
 
-		// Now (after listen) tell the phone what port to connect to.
-		// It can never beat us.
+		// Listen before announcing the port so the receiver cannot connect too early.
 		var sharePacket = NetworkPacket(type: "kdeconnect.share.request", body: [
 			"filename": AnyCodable(filename)
 		])
@@ -359,7 +355,7 @@ class SharePlugin: PluginProtocol {
 		Darwin.close(serverFd)
 
 		guard clientFd >= 0 else {
-			return .retryable("phone did not connect to port \(port) (errno=\(errno))")
+			return .retryable("device did not connect to port \(port) (errno=\(errno))")
 		}
 
 		SocketHelpers.configureTransferSocket(fd: clientFd, ioTimeoutSeconds: Int(Self.socketIOTimeout))
@@ -492,7 +488,7 @@ class SharePlugin: PluginProtocol {
 		let elapsed = Date().timeIntervalSince(started)
 		if let err = sendError {
 			KLog.log("[Share] Send incomplete: \(filename) (\(totalWritten)/\(fileSize) bytes, \(String(format: "%.1f", elapsed))s) — \(err)")
-			// Mid-stream failure: if we got nothing, retry; if we got partial bytes, the phone has a partial file — don't double-send, just report the failure.
+			// Once the receiver has partial data, retrying would send the file twice.
 
 			return totalWritten == 0 ? .retryable(err) : .fatal(err)
 		}
@@ -580,8 +576,7 @@ class SharePlugin: PluginProtocol {
 	}
 
 	/// Tunables for transfer retry.
-	/// The phone-side TLS upload endpoint goes stale after idle periods (every short-lived TLS handshake fails with errSSLInternal -9810 until something kicks it back).
-	/// Retrying with a fresh TCP+TLS context typically succeeds within 1-2 attempts because the failed connection wakes the phone-side listener back up.
+	/// After idle periods the sender's TLS listener can reject handshakes with errSSLInternal (-9810); reconnect with a fresh TLS context.
 	private static let receiveRetryAttempts = 5
 	private static let receiveRetryInitialBackoffMs: UInt32 = 200
 
@@ -592,7 +587,6 @@ class SharePlugin: PluginProtocol {
 		for attempt in 1...Self.receiveRetryAttempts {
 			if attempt > 1 {
 				// Exponential backoff: 400ms, 800ms, 1.6s, 3.2s.
-				// Gives the phone time to refresh its TLS endpoint between attempts.
 				let backoffMs = Self.receiveRetryInitialBackoffMs * UInt32(1 << (attempt - 1))
 				KLog.log("[Share] Retry \(attempt)/\(Self.receiveRetryAttempts) for \(destURL.lastPathComponent) after \(backoffMs)ms backoff")
 				usleep(backoffMs * 1000)

@@ -10,13 +10,13 @@
 
 ## 1. Mission Statement
 
-Build a lightweight, native SwiftUI macOS menu bar app that implements the KDE Connect protocol v7 and pairs seamlessly with the stock KDE Connect Android app. Replace the buggy Qt-based macOS nightly with something clean, fast, and Apple-native.
+Build a lightweight, native SwiftUI macOS menu bar app that implements the KDE Connect protocol v7 and pairs with compatible KDE Connect devices, including the stock Android app. Replace the buggy Qt-based macOS nightly with something clean, fast, and Apple-native.
 
 ### Design Principles
 
 1. **Zero third-party dependencies.** Apple frameworks only: Network.framework, Security.framework, UserNotifications, NWConnection, etc.
 2. **Menu bar citizen.** No dock icon. Lives in the status bar. Invisible until needed.
-3. **Protocol-compatible.** Must pair with unmodified KDE Connect Android app (v1.34+, protocol v7).
+3. **Protocol-compatible.** Support compatible KDE Connect peers, including the unmodified Android app (v1.34+, protocol v7); feature availability depends on each peer's capabilities and enabled plugins.
 4. **Security-first.** Fix known CVEs in the reference implementation. Do not trust identity packets over TLS data. Validate certificate pinning on every reconnection.
 5. **Works over Tailscale.** Support both LAN broadcast discovery AND direct IP connection for VPN/Tailscale (100.100.10.0/24 subnet).
 6. **Battery efficient.** No polling. Event-driven architecture. Idle CPU ≈ 0%.
@@ -148,11 +148,13 @@ If devices are in a known /24 subnet (100.100.10.0/24), app can send UDP identit
 
 ## 3. Plugin Specifications
 
+Plugin behavior depends on the peer's advertised capabilities and enabled plugins; a peer may not support every feature described below.
+
 ### 3.1 Ping (`kdeconnect.ping`)
 
 Simplest plugin. Bidirectional connectivity test.
 
-**Outgoing (Mac → Android):**
+**Outgoing (Mac → peer):**
 ```json
 {"id":0,"type":"kdeconnect.ping","body":{}}
 ```
@@ -161,7 +163,7 @@ Optionally with message:
 {"id":0,"type":"kdeconnect.ping","body":{"message":"Hello from Mac!"}}
 ```
 
-**Incoming (Android → Mac):**
+**Incoming (peer → Mac):**
 Show macOS notification: "Ping from [deviceName]" with optional message body.
 
 **Capabilities:**
@@ -190,7 +192,7 @@ Show macOS notification: "Ping from [deviceName]" with optional message body.
 | `isCharging` | Boolean | true/false |
 | `thresholdEvent` | Number | 0 = normal, 1 = below threshold |
 
-**Request update (Mac → Android):**
+**Request update (Mac → peer):**
 ```json
 {"type":"kdeconnect.battery.request","body":{"request":true}}
 ```
@@ -225,7 +227,7 @@ Show macOS notification: "Ping from [deviceName]" with optional message body.
 
 If notification has an icon, it comes as a payload transfer (check `payloadSize` and `payloadTransferInfo`).
 
-**Dismiss notification (Mac → Android):**
+**Dismiss notification (Mac → peer):**
 ```json
 {
     "type": "kdeconnect.notification.request",
@@ -245,7 +247,7 @@ If notification has an icon, it comes as a payload transfer (check `payloadSize`
 }
 ```
 
-**UI:** Show as native macOS notification via UserNotifications framework. Use `appName` as subtitle, `title` as title, `text` as body. If `isClearable`, dismissing on Mac sends cancel to Android.
+**UI:** Show as native macOS notification via UserNotifications framework. Use `appName` as subtitle, `title` as title, `text` as body. If `isClearable`, dismissing on Mac sends cancel to the peer.
 
 **Capabilities:**
 - Incoming: `kdeconnect.notification`
@@ -275,7 +277,7 @@ If notification has an icon, it comes as a payload transfer (check `payloadSize`
 | `talking` | Call answered (optional: dismiss ringing notification) |
 | `isCancel` (in body) | Call ended / rejected |
 
-**Mute ringer (Mac → Android):**
+**Mute ringer (Mac → peer with telephony support):**
 ```json
 {"type":"kdeconnect.telephony.request_mute","body":{}}
 ```
@@ -316,25 +318,25 @@ On connect, both devices exchange clipboard state. The one with the newer `times
 - Monitor macOS pasteboard via `NSPasteboard.general` using a polling timer (every 1 second) or `NSPasteboard.changeCount` observation
 - When changeCount changes and content differs from last-received, send `kdeconnect.clipboard` packet
 - When receiving, set pasteboard content but mark it so we don't echo it back
-- Text only (KDE Connect clipboard plugin is text-only)
+- Text sync works with text-capable peers; image sync requires both peers to support `kdeconnect.clipboard.file`
 
 **Capabilities:**
-- Incoming: `kdeconnect.clipboard`, `kdeconnect.clipboard.connect`
-- Outgoing: `kdeconnect.clipboard`, `kdeconnect.clipboard.connect`
+- Incoming: `kdeconnect.clipboard`, `kdeconnect.clipboard.connect`, `kdeconnect.clipboard.file`
+- Outgoing: `kdeconnect.clipboard`, `kdeconnect.clipboard.connect`, `kdeconnect.clipboard.file`
 
 ---
 
-### 3.6 Find My Phone (`kdeconnect.findmyphone.request`)
+### 3.6 Ring Device (`kdeconnect.findmyphone.request`)
 
-**Ring phone (Mac → Android):**
+**Ring device (Mac → supported peer):**
 ```json
 {"type":"kdeconnect.findmyphone.request","body":{}}
 ```
-Second packet cancels the ring.
 
-**UI:** "Find My Phone" button in menu bar dropdown. Toggle behavior — first click rings, second click stops.
+**UI:** "Ring Device" in the menu bar requests an alert on the connected device. The peer must support ringing for the alert to sound.
 
 **Capabilities:**
+- Incoming: `kdeconnect.findmyphone.request`
 - Outgoing: `kdeconnect.findmyphone.request`
 
 ---
@@ -484,7 +486,7 @@ KonnectMac/
 
 **UserNotifications for all alerts:**
 - Request notification permission on first launch
-- Use `UNUserNotificationCenter` for Android notifications, calls, file transfers
+- Use `UNUserNotificationCenter` for peer notifications, calls, file transfers
 - Support actionable notifications (reply, dismiss, mute)
 
 **Keychain for secrets:**
@@ -511,9 +513,8 @@ KonnectMac/
 
 ```
 ┌──────────────────────────────────┐
-│  Samsung Galaxy S24 Ultra        │
+│  KDE Connect Device              │
 │  🔋 72% ⚡ charging              │
-│  ▸ Signal: 4G ████              │
 │                                  │
 │  ─────────────────────────────── │
 │  📋 Clipboard Sync        [✓]   │
@@ -521,13 +522,15 @@ KonnectMac/
 │  📞 Call Alerts            [✓]   │
 │  ─────────────────────────────── │
 │  🔔 Ping Device                  │
-│  📱 Find My Phone                │
+│  🔔 Ring Device                  │
 │  ─────────────────────────────── │
 │  ⚙ Preferences...                │
 │  ─────────────────────────────── │
 │  Quit KonnectMac                 │
 └──────────────────────────────────┘
 ```
+
+Controls and status information depend on the connected peer's supported features.
 
 ### 5.3 Pairing Dialog
 
@@ -536,7 +539,7 @@ Native macOS alert style:
 ┌──────────────────────────────────────┐
 │  ⚠ Pairing Request                   │
 │                                      │
-│  "Samsung Galaxy S24 Ultra" wants    │
+│  "KDE Connect Device" wants          │
 │  to pair with this Mac.              │
 │                                      │
 │  Verification key:                   │
@@ -572,8 +575,8 @@ Native macOS alert style:
 | Permission | Why | Entitlement |
 |-----------|-----|-------------|
 | Network Server | TCP listener on 1714–1764 | `com.apple.security.network.server` |
-| Outgoing Network | Connect to Android device | `com.apple.security.network.client` |
-| Notifications | Show Android notifications on Mac | UserNotifications runtime permission |
+| Outgoing Network | Connect to a peer device | `com.apple.security.network.client` |
+| Notifications | Show peer notifications on Mac | UserNotifications runtime permission |
 | Accessibility (optional) | Clipboard monitoring in some apps | Not required for NSPasteboard |
 
 ### 6.3 macOS Firewall
@@ -636,11 +639,11 @@ Note: App Sandbox OFF. KDE Connect requires raw TCP/UDP socket access on specifi
 ### Phase 3: Clipboard + Battery
 - Clipboard sync (bidirectional, text)
 - Battery status display
-- **Test:** Copy on phone appears on Mac and vice versa
+- **Test:** Copy on Android appears on Mac and vice versa
 
-### Phase 4: File Transfer + Find My Phone
+### Phase 4: File Transfer + Ring Device
 - Share plugin (receive files, URLs, text)
-- Find my phone (ring from Mac)
+- Ring device from Mac when supported by the peer
 - **Test:** Send file from Android, arrives in ~/Downloads
 
 ### Phase 5: Polish
@@ -676,7 +679,7 @@ Note: App Sandbox OFF. KDE Connect requires raw TCP/UDP socket access on specifi
 - [ ] Battery: Low battery alert
 - [ ] File transfer: Receive file from Android → ~/Downloads
 - [ ] File transfer: Receive URL → opens browser
-- [ ] Find phone: Ring and cancel from Mac
+- [ ] Ring device: Ring and cancel from Mac with a supporting Android peer
 - [ ] Auto-start: App launches on login
 - [ ] LuLu firewall: Works after allowing KonnectMac
 
@@ -688,7 +691,7 @@ Note: App Sandbox OFF. KDE Connect requires raw TCP/UDP socket access on specifi
 2. **Samsung kills background apps** — user must set KDE Connect to Unrestricted + Never Sleeping.
 3. **macOS firewall prompt** — first run will trigger "allow incoming connections" dialog.
 4. **Multiple network interfaces** — when on Wi-Fi + Tailscale, broadcast on all interfaces.
-5. **Clipboard images** — KDE Connect clipboard is text-only. Images require ClipCascade.
+5. **Clipboard images** — Image sync requires `kdeconnect.clipboard.file` support on both peers; KDE Connect Android supports text sync.
 6. **Large file transfers** — progress reporting via `kdeconnect.share.request.update` packets.
 7. **Device name with special characters** — protocol forbids `"',;:.!?()[]<>` in deviceName (1–32 chars).
 
@@ -710,6 +713,7 @@ These are the packet types KonnectMac should advertise:
     "kdeconnect.telephony",
     "kdeconnect.clipboard",
     "kdeconnect.clipboard.connect",
+    "kdeconnect.clipboard.file",
     "kdeconnect.findmyphone.request",
     "kdeconnect.share.request",
     "kdeconnect.share.request.update",
@@ -729,6 +733,7 @@ These are the packet types KonnectMac should advertise:
     "kdeconnect.telephony.request_mute",
     "kdeconnect.clipboard",
     "kdeconnect.clipboard.connect",
+    "kdeconnect.clipboard.file",
     "kdeconnect.findmyphone.request",
     "kdeconnect.connectivity_report.request"
 ]

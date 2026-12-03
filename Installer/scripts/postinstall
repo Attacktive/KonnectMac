@@ -29,7 +29,7 @@ if [ ! -f "$APP_SUPPORT/identity.p12" ]; then
     su "$REAL_USER" -c "defaults delete '$BUNDLE_ID' hasCompletedOnboarding 2>/dev/null"
 fi
 
-# Refresh Services menu so "Send to Phone via KonnectMac" appears immediately
+# Refresh the Services menu so the Finder action appears immediately
 /System/Library/CoreServices/pbs -update 2>/dev/null
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ fi
 # Why this matters: when the user updates via .pkg and the running old instance keeps going, the user has to Quit and reopen.
 # On reopen, the GUI-spawned instance hits the launchd handoff path in syncLoginItemStatus (because !isLaunchdManaged), which bootouts the launchd job and bootstraps a fresh one.
 # That spawns a *second* instance whose single-instance lock triggers a SIGTERM-based handoff against the GUI one.
-# The two instances do back-to-back TLS handshakes within ~3 seconds; the paired phone reads that as connection flapping and replies with pair=false (unpair-by-remote).
+# Back-to-back TLS handshakes within ~3 seconds can look like connection flapping to a paired peer and trigger pair=false (unpair-by-remote).
 # The Mac then has to re-pair, which the user perceives as "pairing breaks after every update."
 #
 # Fix: do the kill + relaunch ourselves.

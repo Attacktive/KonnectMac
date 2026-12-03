@@ -11,7 +11,6 @@ class FindMyPhonePlugin: PluginProtocol {
 
 	func handle(packet: NetworkPacket) {
 		KLog.log("[FindMyPhone] Request received from \(device.name) — playing alert sound")
-		// Phone wants to find this Mac — play system alert sound
 		NSSound.beep()
 		// Also flash the screen (subtle visual indicator)
 		if let screen = NSScreen.main {
@@ -23,9 +22,8 @@ class FindMyPhonePlugin: PluginProtocol {
 		}
 	}
 
-	/// Send a find-my-phone request to the paired device.
-	/// The phone toggles its own ring state on each request — we don't track state locally because we can't know when the phone stops ringing on its own.
-	func ringPhone() {
+	/// The receiving device controls when the alert stops.
+	func ringDevice() {
 		let packet = NetworkPacket(type: "kdeconnect.findmyphone.request")
 		device.send(packet)
 		KLog.log("[FindMyPhone] Sent ring request to \(device.name)")

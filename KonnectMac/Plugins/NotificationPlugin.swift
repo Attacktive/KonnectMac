@@ -3,7 +3,7 @@ import Foundation
 import Security
 import UserNotifications
 
-/// Keeps notifications from one phone from consuming another phone's rate-limit capacity.
+/// Keeps notifications from one device from consuming another device's rate-limit capacity.
 struct NotificationRateLimiter {
 	private var windows: [String: (started: Date, count: Int)] = [:]
 
@@ -694,7 +694,7 @@ class NotificationPlugin: PluginProtocol {
 
 	private func downloadIcon(host: String, port: UInt16, expectedSize: Int, packageName: String, storedCertData: Data?, completion: @escaping (String?) -> Void) {
 		DispatchQueue.global(qos: .userInitiated).async {
-			// Retry on transient TLS handshake failures — phone-side upload TLS endpoint gets into bad states intermittently and a fresh socket usually clears it.
+			// Retry a transient upload TLS handshake failure with a fresh socket.
 			// Up to 3 attempts with short backoff; icons aren't critical so we don't try as hard as the file-share path.
 			let maxAttempts = 3
 			for attempt in 1...maxAttempts {

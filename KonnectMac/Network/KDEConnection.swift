@@ -196,7 +196,7 @@ class KDEConnection {
 			_ = rawWrite(data)
 			KLog.log("[KDEConn] Sent identity to \(host):\(port)")
 		} else {
-			// Incoming: read phone's identity over raw TCP
+			// Incoming: read the peer's identity over raw TCP
 			var rawTimeout = timeval(tv_sec: 5, tv_usec: 0)
 			setsockopt(_fd, SOL_SOCKET, SO_RCVTIMEO, &rawTimeout, socklen_t(MemoryLayout<timeval>.size))
 			if let identityData = readRawLine() {
@@ -317,8 +317,7 @@ class KDEConnection {
 				}
 
 				// TCP keepalive (60s idle, 15s probe, 4 retries) detects dead connections at the OS level.
-				// When the phone truly dies, TCP probes fail and SSLRead returns an error — which our read loop handles above.
-				// We do NOT kill the connection based on app-level idle time because a paired phone can be legitimately idle for minutes (screen off, no activity).
+				// TCP probes detect a lost peer; application-level silence is normal on an idle device.
 			}
 		}
 
@@ -357,7 +356,7 @@ class KDEConnection {
 		// Use a fresh single-use SecIdentity for THIS connection's TLS handshake.
 		//
 		// The cached identity from getOrCreateIdentity() gets into a broken state after sleep/wake (SecureTransport's per-identity internal state ends up referencing a stale snapshot of the keychain) — every subsequent handshake then fails with errSSLInternal (-9810) until the app restarts.
-		// That's the bug that blocked re-pairing after the phone unpaired and the Mac slept overnight: the control-channel TLS could never re-establish, so the pair packets to re-add the cert never got exchanged.
+		// If a peer unpaired while the Mac slept, the control channel still needs to exchange packets to re-establish pairing.
 		//
 		// The TransferIdentity owns its own private keychain and is held by `self` for the entire lifetime of this KDEConnection — released (and the keychain unlinked) when the connection ends.
 		guard let transferId = CertificateManager.shared.freshTransferIdentity() else {
@@ -516,7 +515,7 @@ class KDEConnection {
 		//
 		// Earlier versions invalidated `sslFdPtr.pointee = -1` here as a "panic button" to make SSL callbacks fail with EBADF and force SSLRead to return immediately.
 		// That broke close-notify on every graceful disconnect — the SSLClose write callback fired against an invalid fd.
-		// Without close-notify the phone only notices the drop via TCP RST/keepalive, which is much slower and during a post-update relaunch confused it into sending pair=false (unpair-by-remote).
+		// Without close-notify the peer waits for TCP RST or keepalive, which can trigger pair=false during a post-update relaunch.
 		// The 500ms RCVTIMEO is plenty fast to exit the loop the regular way.
 		running = false
 	}

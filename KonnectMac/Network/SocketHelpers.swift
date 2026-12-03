@@ -114,7 +114,7 @@ enum SocketHelpers {
 
 	/// Keepalive profile for the long-lived KDEConnection control channel.
 	/// Probes after 60s of idle, every 15s, 4 retries → ~2 min to detect a dead peer.
-	/// The 60s idle is intentionally generous so we don't burn battery probing every few seconds while the user's phone is asleep.
+	/// The 60s idle interval avoids frequent probes while a battery-powered peer is asleep.
 	static func enableControlKeepAlive(fd: Int32) {
 		disableSigPipe(fd: fd)
 		var keepAlive: Int32 = 1

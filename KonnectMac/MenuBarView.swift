@@ -46,7 +46,7 @@ struct MenuBarView: View {
 						.font(.system(size: 12, weight: .medium))
 						.foregroundStyle(.secondary)
 
-					Text("Open KDE Connect on your phone\nwhile on the same Wi-Fi")
+					Text("Open KDE Connect on your other device\non the same local network")
 						.font(.system(size: 10))
 						.foregroundStyle(.tertiary)
 						.multilineTextAlignment(.center)
@@ -154,8 +154,8 @@ private struct DeviceCard: View {
 				}
 				.frame(maxWidth: .infinity)
 
-				ActionChip("Find", icon: "location") {
-					(device.plugins["findmyphone"] as? FindMyPhonePlugin)?.ringPhone()
+				ActionChip("Ring Device", icon: "location") {
+					(device.plugins["findmyphone"] as? FindMyPhonePlugin)?.ringDevice()
 				}
 				.frame(maxWidth: .infinity)
 
@@ -269,7 +269,7 @@ private struct DiscoveredDeviceRow: View {
 					}
 
 					HStack(spacing: 4) {
-						Text("Accept on phone")
+						Text("Accept on other device")
 							.font(.system(size: 10))
 							.foregroundStyle(.tertiary)
 
@@ -409,6 +409,6 @@ func iconForDeviceType(_ type: String) -> String {
 	case "tablet": return "ipad"
 	case "desktop": return "desktopcomputer"
 	case "laptop": return "laptopcomputer"
-	default: return "iphone"
+	default: return "desktopcomputer.and.iphone"
 	}
 }

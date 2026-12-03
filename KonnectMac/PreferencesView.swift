@@ -7,7 +7,7 @@ struct PreferencesView: View {
 				.tabItem { Label("General", systemImage: "gearshape") }
 
 			DevicesTab()
-				.tabItem { Label("Devices", systemImage: "iphone") }
+				.tabItem { Label("Devices", systemImage: "desktopcomputer.and.iphone") }
 
 			PluginsTab()
 				.tabItem { Label("Plugins", systemImage: "puzzlepiece") }
@@ -133,7 +133,7 @@ struct DevicesTab: View {
 		VStack(alignment: .leading, spacing: 16) {
 			GroupBox("Connect by IP") {
 				VStack(alignment: .leading, spacing: 10) {
-					Text("Enter your phone's IP address to connect directly.\nUseful for Tailscale or when WiFi discovery doesn't work.")
+					Text("Enter the other device's IP address to connect directly.\nUse this for Tailscale or if automatic discovery doesn't find it.")
 						.font(.system(size: 11))
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -175,7 +175,7 @@ struct DevicesTab: View {
 					}
 
 					if connectState == .failed {
-						Text("Could not reach \(connectingToIP). Check the IP and ensure KDE Connect is running on the phone.")
+						Text("Could not reach \(connectingToIP). Check the IP and ensure KDE Connect is running on the other device.")
 							.font(.system(size: 10))
 							.foregroundColor(.red)
 							.fixedSize(horizontal: false, vertical: true)
@@ -364,11 +364,11 @@ struct PluginListView: View {
 
 	private let allPlugins: [(key: String, name: String, description: String, icon: String)] = [
 		("ping", "Ping", "Send and receive pings", "bell.fill"),
-		("battery", "Battery", "Show phone battery level", "battery.100"),
-		("notification", "Notifications", "Mirror phone notifications", "app.badge.fill"),
+		("battery", "Battery", "Show device battery level", "battery.100"),
+		("notification", "Notifications", "Mirror device notifications", "app.badge.fill"),
 		("telephony", "Telephony", "Call alerts, media pause", "phone.fill"),
 		("clipboard", "Clipboard Sync", "Share clipboard content", "doc.on.clipboard.fill"),
-		("findmyphone", "Find My Phone", "Ring your phone remotely", "location.fill"),
+		("findmyphone", "Ring Device", "Ring your device remotely", "location.fill"),
 		("share", "File Transfer", "Send and receive files", "paperplane.fill"),
 	]
 
@@ -383,6 +383,11 @@ struct PluginListView: View {
 						.font(.headline)
 				}
 				.padding(.bottom, 8)
+
+				Text("Plugin availability depends on the other device.")
+					.font(.system(size: 10))
+					.foregroundColor(.secondary)
+					.padding(.bottom, 8)
 
 				ForEach(allPlugins, id: \.key) { plugin in
 					HStack(spacing: 10) {
@@ -457,7 +462,7 @@ struct NotificationAppsView: View {
 				}
 			}
 
-			Text("Choose which Android apps can show notifications on this Mac.")
+			Text("Choose which apps can show notifications from \(device.name) on this Mac.")
 				.font(.caption)
 				.foregroundColor(.secondary)
 
@@ -471,7 +476,7 @@ struct NotificationAppsView: View {
 					Text("No apps discovered yet")
 						.fontWeight(.medium)
 
-					Text("Apps appear here after they send a notification from your phone.")
+					Text("Apps appear here when a notification identifies the app that sent it.")
 						.font(.caption)
 						.foregroundColor(.secondary)
 				}

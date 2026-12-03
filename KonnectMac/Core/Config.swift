@@ -230,6 +230,10 @@ class Config: ObservableObject {
 		defaults.set(names, forKey: "pairedDeviceNames")
 	}
 
+	func savedDeviceType(for id: String) -> String? {
+		defaults.dictionary(forKey: "pairedDeviceTypes")?[id] as? String
+	}
+
 	func saveDeviceType(_ type: String, for id: String) {
 		var types = defaults.dictionary(forKey: "pairedDeviceTypes") as? [String: String] ?? [:]
 		types[id] = type

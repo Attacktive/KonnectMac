@@ -17,7 +17,7 @@ class DeviceManager: ObservableObject {
 	struct ConnectionIdentity: Equatable {
 		let deviceId: String
 		let deviceName: String
-		let deviceType: String
+		let deviceType: String?
 		let tcpPort: UInt16
 	}
 
@@ -175,7 +175,7 @@ class DeviceManager: ObservableObject {
 	}
 
 	/// Actively reconnect to paired devices using their last known IP.
-	/// Called on wake and after network changes — don't wait for the phone to hear our broadcast.
+	/// Called on wake and after network changes without waiting for peers to receive our broadcast.
 	private func reconnectPairedDevices() {
 		for device in devices.values where Config.shared.isPaired(deviceId: device.id) {
 			// Skip if already connected
@@ -219,7 +219,7 @@ class DeviceManager: ObservableObject {
 		}
 
 		let deviceName = packet.body["deviceName"]?.value as? String ?? "Unknown"
-		let deviceType = packet.body["deviceType"]?.value as? String ?? "phone"
+		let deviceType = packet.body["deviceType"]?.value as? String
 		guard let tcpPort = advertisedTCPPort(from: packet) else {
 			return nil
 		}
@@ -259,7 +259,7 @@ class DeviceManager: ObservableObject {
 		}
 
 		let deviceName = packet.body["deviceName"]?.value as? String ?? "Unknown"
-		let deviceType = packet.body["deviceType"]?.value as? String ?? "phone"
+		let deviceType = packet.body["deviceType"]?.value as? String
 		guard let tcpPort = Self.advertisedTCPPort(from: packet) else {
 			KLog.log("[Discovery] Invalid tcpPort from \(deviceName), ignoring")
 
@@ -291,14 +291,16 @@ class DeviceManager: ObservableObject {
 
 		if !Config.shared.isPaired(deviceId: deviceId) {
 			device.name = deviceName
-			device.type = deviceType
 			device.tcpPort = tcpPort
 			if device.connectionState == .disconnected {
 				updateDeviceState(device, to: .discovered)
 			}
 
 			Config.shared.saveDeviceName(deviceName, for: deviceId)
-			Config.shared.saveDeviceType(deviceType, for: deviceId)
+			if let deviceType {
+				device.type = deviceType
+				Config.shared.saveDeviceType(deviceType, for: deviceId)
+			}
 		}
 
 		KLog.log("[Discovery] Found: \(deviceName) at \(host):\(tcpPort)")
@@ -345,7 +347,6 @@ class DeviceManager: ObservableObject {
 					return
 				}
 
-				// Unpaired + running → accept (phone reconnects during discovery)
 				KLog.log("[TCP] Replacing unpaired connection from \(host)")
 				existing.disconnect()
 				connections.removeValue(forKey: key)
@@ -722,10 +723,12 @@ class DeviceManager: ObservableObject {
 		}
 
 		device.name = identity.deviceName
-		device.type = identity.deviceType
 		device.tcpPort = identity.tcpPort
 		Config.shared.saveDeviceName(identity.deviceName, for: device.id)
-		Config.shared.saveDeviceType(identity.deviceType, for: device.id)
+		if let deviceType = identity.deviceType {
+			device.type = deviceType
+			Config.shared.saveDeviceType(deviceType, for: device.id)
+		}
 	}
 
 	private func persistReconnectEndpoint(for device: Device, connection: KDEConnection) {
@@ -869,7 +872,6 @@ class DeviceManager: ObservableObject {
 			lastPairRequestTime[deviceId] = Date()
 			KLog.log("[Pairing] Sent pair request to \(device.name) (fd=\(conn.fd))")
 		} else {
-			// No active connection — broadcast to trigger phone to connect, then retry
 			KLog.log("[Pairing] No active connection to \(device.name), broadcasting and waiting")
 			broadcastIdentity()
 			DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -960,10 +962,7 @@ class DeviceManager: ObservableObject {
 				return
 			}
 
-			// Phone initiated — show dialog.
-			// Guard: don't show duplicate dialogs.
-			// The phone re-sends pair=true on every new connection (~15s cycle for unpaired devices).
-			// Without this guard, the user gets a new notification every 15 seconds.
+			// A peer can repeat its request on each new connection while the dialog is open.
 			if pendingIncomingPairDevices.contains(deviceId) {
 				KLog.log("[Pairing] Already showing pair dialog for \(device.name), ignoring duplicate")
 
@@ -972,7 +971,7 @@ class DeviceManager: ObservableObject {
 
 			pendingIncomingPairDevices.insert(deviceId)
 			KLog.log("[Pairing] Request from \(device.name)")
-			// Pre-capture cert now — conn.getPeerCertificate() may return nil later if the phone's connection cycles during runModal() and SSL is cleaned up.
+			// Capture the certificate before the connection can cycle during runModal().
 			let preCapturedCert = conn.getPeerCertificate()
 			PairingHandler.showPairingRequest(from: device, connection: conn) { [weak self] accepted in
 				guard let self = self else {
@@ -1025,9 +1024,7 @@ class DeviceManager: ObservableObject {
 			if !wasPaired && !hadPendingRequest {
 				KLog.log("[Pairing] Ignoring unpair from \(device.name) — not paired")
 			} else if hadPendingRequest {
-				// Phone sent pair=false while we have a pending request.
-				// This is normal — the phone clears old state before responding.
-				// Don't retry — just wait for the pair=true on this connection.
+				// A peer may clear old pairing state before accepting the pending request.
 				KLog.log("[Pairing] Waiting for pair acceptance from \(device.name)")
 			}
 		}
@@ -1053,7 +1050,6 @@ class DeviceManager: ObservableObject {
 
 		recentlyPairedDevices[device.id] = Date()
 		pruneRecentlyPairedDevices()
-		// Always clear pending state — whether we initiated or phone did
 		pendingPairRequests.remove(device.id)
 
 		// Save peer certificate — REQUIRED for secure pairing.
@@ -1134,7 +1130,7 @@ class DeviceManager: ObservableObject {
 
 	// MARK: - Helpers
 
-	func getOrCreateDevice(id: String, name: String, type: String = "phone") -> Device {
+	func getOrCreateDevice(id: String, name: String, type: String? = nil) -> Device {
 		if let existing = devices[id] {
 			if existing.name != name && name != id {
 				existing.name = name

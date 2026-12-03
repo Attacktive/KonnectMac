@@ -18,11 +18,13 @@ final class PairingPersistenceTests: XCTestCase {
 		let first = Config(defaults: defaults, pairingDirectory: directory)
 		first.saveDeviceIP("172.16.1.42", for: "android")
 		first.saveDevicePort(1716, for: "android")
+		first.saveDeviceType("tablet", for: "android")
 
 		let second = Config(defaults: defaults, pairingDirectory: directory)
 
 		XCTAssertEqual(second.savedDeviceIP(for: "android"), "172.16.1.42")
 		XCTAssertEqual(second.savedDevicePort(for: "android"), 1716)
+		XCTAssertEqual(second.savedDeviceType(for: "android"), "tablet")
 	}
 
 	func testObsoleteLocalListeningPortIsRejectedOnLaunch() throws {
@@ -58,11 +60,13 @@ final class PairingPersistenceTests: XCTestCase {
 		config.saveDeviceName("Android", for: "android")
 		config.saveDeviceIP("172.16.1.42", for: "android")
 		config.saveDevicePort(1716, for: "android")
+		config.saveDeviceType("tablet", for: "android")
 		config.removePairedDevice(id: "android")
 
 		XCTAssertNil(config.savedDeviceName(for: "android"))
 		XCTAssertNil(config.savedDeviceIP(for: "android"))
 		XCTAssertNil(config.savedDevicePort(for: "android"))
+		XCTAssertNil(config.savedDeviceType(for: "android"))
 	}
 
 	// MARK: - Device Identity Migration

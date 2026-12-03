@@ -5,7 +5,7 @@
 <h1 align="center">KonnectMac</h1>
 
 <p align="center">
-  <strong>Connect your Android phone to your Mac.</strong><br>
+  <strong>Connect your devices to your Mac with KDE Connect.</strong><br>
   A native macOS KDE Connect client with in-app updates.
 </p>
 
@@ -23,7 +23,7 @@
 
 ## What is KonnectMac?
 
-KonnectMac is a **native macOS menu bar app** that connects your Android phone to your Mac using the [KDE Connect](https://kdeconnect.kde.org/) protocol. It works with the official KDE Connect Android app (v1.34+) available on [Google Play](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp) and [F-Droid](https://f-droid.org/packages/org.kde.kdeconnect_tp/).
+KonnectMac is a **native macOS menu bar app** that connects your Mac to devices using the [KDE Connect](https://kdeconnect.kde.org/) protocol. For Android, the official KDE Connect app (v1.34+) is available on [Google Play](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp) and [F-Droid](https://f-droid.org/packages/org.kde.kdeconnect_tp/).
 
 Native Swift + AppKit + SwiftUI, with [Sparkle](https://sparkle-project.org/) for secure in-app updates.
 
@@ -41,14 +41,16 @@ Existing installations without Sparkle need one manual installation of an update
 
 ## Features
 
+Features depend on the peer's advertised capabilities and enabled plugins; not every peer supports every feature.
+
 | Feature | Description |
 |---------|-------------|
-| **Notification Mirroring** | See your phone notifications on your Mac with app icons and OTP auto-detection with one-tap copy |
-| **Call Alerts** | Incoming/outgoing call notifications with automatic media pause and resume |
+| **Notification Mirroring** | See peer notifications on your Mac with app icons and OTP auto-detection with one-tap copy |
+| **Call Alerts** | Call notifications with automatic media pause and resume when the peer supports telephony |
 | **Clipboard Sync** | Bidirectional text sharing; image sharing with KDE Connect desktop peers that advertise `kdeconnect.clipboard.file` |
 | **File Transfer** | Send and receive files over encrypted TLS — drag files to the menu bar icon |
-| **Battery Monitor** | Phone battery level in the menu bar with low battery alerts |
-| **Find My Phone** | Ring your phone from your Mac |
+| **Battery Monitor** | Peer battery level in the menu bar with low battery alerts |
+| **Ring Device** | Ask a supported peer to ring from your Mac |
 | **Ping** | Bidirectional ping to test connectivity |
 
 Clipboard images are normalized to PNG and transferred over certificate-pinned TLS.
@@ -59,13 +61,13 @@ Copy image content rather than a file in Finder; inbound clipboard files are sta
 
 ### Requirements
 - macOS 14 (Sonoma) or later
-- [KDE Connect](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp) on your Android phone
-- Both devices on the same WiFi network (or connected via [Tailscale](https://tailscale.com/))
+- KDE Connect or a compatible client on the peer device (for Android, install [KDE Connect](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp))
+- Both devices on the same local network or reachable via [Tailscale](https://tailscale.com/)
 
 ### Getting Started
-1. **Install** KonnectMac and KDE Connect on your phone
+1. **Install** KonnectMac on your Mac and a compatible KDE Connect client on the peer device
 2. **Launch** KonnectMac — the onboarding wizard guides you through permissions
-3. **Pair** — your phone appears automatically, click to pair and verify the security key
+3. **Pair** — select the discovered device, request pairing, and verify the security key on both devices
 4. **Done** — look for the antenna icon in your menu bar
 
 ### Discovery and reconnection
@@ -90,10 +92,10 @@ The onboarding wizard covers this as well.
 ## How It Works
 
 ```
-Mac                              Phone
+Mac                              Peer device
  │                                 │
  ├──── UDP Broadcast ────────────► │  Discovery (UDP port 1716)
- │ ◄──── TCP Connect ─────────────┤  Phone connects to Mac
+ │ ◄──── TCP Connect ─────────────┤  Peer connects to Mac
  │                                 │
  ├──── TLS Handshake ────────────► │  Encrypted channel (self-signed certs)
  │ ◄──── Identity Exchange ───────┤  Both sides identify
@@ -101,7 +103,7 @@ Mac                              Phone
  ├──── Pair Request ─────────────► │  SHA256 verification key
  │ ◄──── Pair Accept ─────────────┤  Certificate pinned
  │                                 │
- │ ◄═══ Encrypted JSON Packets ══►│  Notifications, clipboard, files...
+ │ ◄═══ Encrypted JSON Packets ══►│  Supported peer features
 ```
 
 ## Security
@@ -200,7 +202,7 @@ KonnectMac/
     ├── NotificationPlugin.swift — Notification mirroring & OTP detection
     ├── TelephonyPlugin.swift    — Call alerts & media control
     ├── ClipboardPlugin.swift    — Clipboard sync
-    ├── FindMyPhonePlugin.swift  — Ring phone
+    ├── FindMyPhonePlugin.swift  — Ring a supported device
     └── SharePlugin.swift        — File transfer
 ```
 

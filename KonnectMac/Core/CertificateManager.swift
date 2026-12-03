@@ -173,7 +173,7 @@ class CertificateManager {
 	/// A SecIdentity scoped to a single short-lived TLS handshake.
 	///
 	/// Why this exists: when many SSLContexts share the long-lived `cachedIdentity` from `getOrCreateIdentity()`, SecureTransport accumulates internal state per SecIdentity (session cache, in-flight crypto state).
-	/// After 5–7 short-lived handshakes (file shares, notification icon downloads), every subsequent handshake to the phone fails with errSSLInternal (-9810) until the app restarts.
+	/// After 5–7 short-lived handshakes (file shares, notification icon downloads), every subsequent handshake to the peer fails with errSSLInternal (-9810) until the app restarts.
 	/// The long-lived KDEConnection control channel keeps working only because it never re-handshakes after pairing.
 	///
 	/// Each `TransferIdentity` owns a private in-memory keychain that holds an independent SecIdentity for one TLS context.

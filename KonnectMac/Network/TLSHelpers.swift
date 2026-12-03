@@ -151,7 +151,7 @@ enum TLSHelpers {
 	}
 
 	/// Return just the peer's leaf certificate.
-	/// Used by `KDEConnection.getPeerCertificate` during pairing to capture the phone's cert before the connection cycles.
+	/// Used by `KDEConnection.getPeerCertificate` during pairing to capture the peer's certificate before the connection cycles.
 	static func copyPeerLeafCertificate(_ ctx: SSLContext) -> SecCertificate? {
 		var trust: SecTrust?
 		SSLCopyPeerTrust(ctx, &trust)

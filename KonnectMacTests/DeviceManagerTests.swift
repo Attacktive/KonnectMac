@@ -23,6 +23,15 @@ final class DeviceManagerTests: XCTestCase {
 		XCTAssertEqual(identity.tcpPort, 1764)
 	}
 
+	func testIdentityWithoutDeviceTypeDoesNotUsePhoneIcon() throws {
+		let data = Data(#"{"id":1,"type":"kdeconnect.identity","body":{"deviceId":"workstation"}}"#.utf8)
+		let packet = try XCTUnwrap(NetworkPacket.deserialize(from: data))
+		let identity = try XCTUnwrap(DeviceManager.connectionIdentity(from: packet))
+
+		let device = Device(id: UUID().uuidString, name: identity.deviceName, type: identity.deviceType)
+		XCTAssertNotEqual(iconForDeviceType(device.type), iconForDeviceType("phone"))
+	}
+
 	func testIdentityReceiptStopsIncomingIdentityTimeout() throws {
 		let data = Data(#"{"id":1,"type":"kdeconnect.identity","body":{"deviceId":"phone","tcpPort":1716}}"#.utf8)
 		let packet = try XCTUnwrap(NetworkPacket.deserialize(from: data))
