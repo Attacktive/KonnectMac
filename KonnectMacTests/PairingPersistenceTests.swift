@@ -302,6 +302,17 @@ final class PairingPersistenceTests: XCTestCase {
 		XCTAssertNil(menu.packet(for: "PHONE_-1"))
 	}
 
+	func testRepliableFlagWithoutTokenKeepsPhoneActionsButOmitsReply() {
+		for token in [nil, "", "  "] as [String?] {
+			var body = ["id": AnyCodable("notification"), "repliable": AnyCodable(true), "actions": AnyCodable(["Mark as read"])]
+			body["requestReplyId"] = token.map(AnyCodable.init)
+			let menu = MirroredActions(packet: NetworkPacket(type: "kdeconnect.notification", body: body), code: nil)
+			XCTAssertNil(menu.replyId)
+			XCTAssertEqual(menu.buttons.map(\.title), ["Mark as read"])
+			XCTAssertEqual(menu.packet(for: "PHONE_0")?.body["key"]?.value as? String, "notification")
+		}
+	}
+
 	func testReplyAndOverflowRetainEveryActionAndCopyCode() throws {
 		let titles = ["Mark as read", "Mute", "Archive"]
 		let packet = NetworkPacket(type: "kdeconnect.notification", body: ["id": AnyCodable("notification"), "requestReplyId": AnyCodable("reply-token"), "actions": AnyCodable(titles)])

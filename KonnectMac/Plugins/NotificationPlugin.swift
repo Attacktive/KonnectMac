@@ -35,10 +35,8 @@ struct MirroredActions: Equatable {
 		let notificationId = packet.body["id"]?.value as? String ?? ""
 		key = notificationId
 		self.code = code
-		if let token = packet.body["requestReplyId"]?.value as? String, !token.isEmpty {
+		if let token = packet.body["requestReplyId"]?.value as? String, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			replyId = token
-		} else if packet.body["repliable"]?.value as? Bool == true, !notificationId.isEmpty {
-			replyId = notificationId
 		} else {
 			replyId = nil
 		}
@@ -1244,6 +1242,7 @@ class NotificationPlugin: PluginProtocol {
 		alert.accessoryView = picker
 		alert.addButton(withTitle: "Run Action")
 		alert.addButton(withTitle: "Cancel")
+		NSApp.activate()
 		guard alert.runModal() == .alertFirstButtonReturn, picker.indexOfSelectedItem >= 0 else {
 			return nil
 		}
