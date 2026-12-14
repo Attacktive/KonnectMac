@@ -47,7 +47,7 @@ Features depend on the peer's advertised capabilities and enabled plugins; not e
 
 | Feature | Description |
 |---------|-------------|
-| **Notification Mirroring** | See peer notifications on your Mac with app icons and OTP auto-detection with one-tap copy |
+| **Notification Mirroring** | Reply, copy verification codes, and use actions your phone forwards, such as Mark as Read. Choose **More Actions…** when there are more than two options. |
 | **Call Alerts** | Call notifications with automatic media pause and resume when the peer supports telephony |
 | **Clipboard Sync** | Bidirectional text sharing; image sharing with KDE Connect desktop peers that advertise `kdeconnect.clipboard.file` |
 | **File Transfer** | Send and receive files over encrypted TLS — drag files to the menu bar icon |

@@ -287,6 +287,51 @@ final class PairingPersistenceTests: XCTestCase {
 		XCTAssertNil(NotificationPlugin.packageName(from: "0|com.example.chat|123|null|1000|group|extra"))
 	}
 
+	func testPhoneActionsPreserveOrderAndUseTheOriginalAndroidKey() throws {
+		let titles = try JSONDecoder().decode(AnyCodable.self, from: Data(#"["Marcar como leído",null,42,"  ","Marcar como leído"," Archivieren "]"#.utf8))
+		let packet = NetworkPacket(type: "kdeconnect.notification", body: ["id": AnyCodable("0|chat|42"), "actions": titles])
+		let menu = MirroredActions(packet: packet, code: nil)
+		XCTAssertEqual(menu.buttons.map(\.title), ["Marcar como leído", " Archivieren "])
+		XCTAssertTrue(menu.overflow.isEmpty)
+
+		let action = try XCTUnwrap(menu.packet(for: "PHONE_1"))
+		XCTAssertEqual(action.type, "kdeconnect.notification.action")
+		XCTAssertEqual(action.body["key"]?.value as? String, "0|chat|42")
+		XCTAssertEqual(action.body["action"]?.value as? String, " Archivieren ")
+		XCTAssertNil(menu.packet(for: "PHONE_2"))
+		XCTAssertNil(menu.packet(for: "PHONE_-1"))
+	}
+
+	func testReplyAndOverflowRetainEveryActionAndCopyCode() throws {
+		let titles = ["Mark as read", "Mute", "Archive"]
+		let packet = NetworkPacket(type: "kdeconnect.notification", body: ["id": AnyCodable("notification"), "requestReplyId": AnyCodable("reply-token"), "actions": AnyCodable(titles)])
+		let menu = MirroredActions(packet: packet, code: "123456")
+		XCTAssertTrue(menu.buttons.first is UNTextInputNotificationAction)
+		XCTAssertEqual(menu.buttons.map(\.title), ["Reply", "More Actions…"])
+		XCTAssertEqual(menu.overflow.map(\.title), ["Mark as read", "Mute", "Archive", "Copy Code"])
+		XCTAssertEqual(menu.replyId, "reply-token")
+
+		let archive = try XCTUnwrap(menu.overflow.first { $0.title == "Archive" })
+		XCTAssertEqual(menu.packet(for: archive.identifier)?.body["action"]?.value as? String, "Archive")
+		XCTAssertNil(menu.packet(for: "COPY_OTP"))
+		XCTAssertNil(menu.packet(for: "MORE_ACTIONS"))
+	}
+
+	func testPhoneOnlyOverflowAndActionUpdates() {
+		let packet = NetworkPacket(type: "kdeconnect.notification", body: ["id": AnyCodable("a"), "actions": AnyCodable(["Read", "Mute", "Archive"])])
+		let menu = MirroredActions(packet: packet, code: nil)
+		XCTAssertEqual(menu.buttons.map(\.title), ["Read", "More Actions…"])
+		XCTAssertEqual(menu.overflow.map(\.title), ["Mute", "Archive"])
+
+		let updated = NetworkPacket(type: "kdeconnect.notification", body: ["id": AnyCodable("a"), "actions": AnyCodable(["Mute"])])
+		let replacement = MirroredActions(packet: updated, code: nil)
+		XCTAssertNotEqual(menu, replacement)
+		XCTAssertEqual(replacement.buttons.map(\.title), ["Mute"])
+
+		let missingKey = NetworkPacket(type: "kdeconnect.notification", body: ["actions": AnyCodable(["Read"])])
+		XCTAssertTrue(MirroredActions(packet: missingKey, code: nil).buttons.isEmpty)
+	}
+
 	func testMirroredNotificationIdentifiersAreScopedToPairedDevices() {
 		let phoneA = NotificationPlugin.notificationIdentifier(deviceId: "phone-a", notificationId: "0|com.example.chat|123")
 		let phoneB = NotificationPlugin.notificationIdentifier(deviceId: "phone-b", notificationId: "0|com.example.chat|123")

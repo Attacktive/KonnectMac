@@ -25,6 +25,82 @@ struct NotificationRateLimiter {
 	}
 }
 
+struct MirroredActions: Equatable {
+	private let key: String
+	private let titles: [String]
+	let replyId: String?
+	let code: String?
+
+	init(packet: NetworkPacket, code: String?) {
+		let notificationId = packet.body["id"]?.value as? String ?? ""
+		key = notificationId
+		self.code = code
+		if let token = packet.body["requestReplyId"]?.value as? String, !token.isEmpty {
+			replyId = token
+		} else if packet.body["repliable"]?.value as? Bool == true, !notificationId.isEmpty {
+			replyId = notificationId
+		} else {
+			replyId = nil
+		}
+
+		var seen = Set<String>()
+		if !notificationId.isEmpty, let values = packet.body["actions"]?.value as? [Any] {
+			titles = values.compactMap { value in
+				guard let title = value as? String, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, seen.insert(title).inserted else {
+					return nil
+				}
+
+				return title
+			}
+		} else {
+			titles = []
+		}
+	}
+
+	private var actions: [UNNotificationAction] {
+		var result: [UNNotificationAction] = []
+		if replyId != nil {
+			result.append(UNTextInputNotificationAction(identifier: "REPLY_ACTION", title: "Reply", options: []))
+		}
+
+		for (index, title) in titles.enumerated() {
+			result.append(UNNotificationAction(identifier: "PHONE_\(index)", title: title, options: [.authenticationRequired]))
+		}
+
+		if code != nil {
+			result.append(UNNotificationAction(identifier: "COPY_OTP", title: "Copy Code", options: []))
+		}
+
+		return result
+	}
+
+	var buttons: [UNNotificationAction] {
+		let all = actions
+		guard all.count > 2 else {
+			return all
+		}
+
+		return [all[0], UNNotificationAction(identifier: "MORE_ACTIONS", title: "More Actions…", options: [.foreground])]
+	}
+
+	var overflow: ArraySlice<UNNotificationAction> {
+		let all = actions
+		guard all.count > 2 else {
+			return []
+		}
+
+		return all.dropFirst()
+	}
+
+	func packet(for identifier: String) -> NetworkPacket? {
+		guard identifier.hasPrefix("PHONE_"), let index = Int(identifier.dropFirst("PHONE_".count)), titles.indices.contains(index) else {
+			return nil
+		}
+
+		return NetworkPacket(type: "kdeconnect.notification.action", body: ["key": AnyCodable(key), "action": AnyCodable(titles[index])])
+	}
+}
+
 /// Identifies notifications invalidated by cancellation, muting, or new content.
 struct NotificationDeliveryState {
 	private var revisions: [String: UUID] = [:]
@@ -127,11 +203,17 @@ class NotificationPlugin: PluginProtocol {
 	let device: Device
 	private let config: Config
 
-	// STATIC state — survives plugin recreation across reconnections.
-	// Without this, every reconnection wipes the dedup set (causing duplicate notifications) and the icon cache (causing re-downloads and missing icons).
-	private static var shownNotificationIds = Set<String>()
+	private struct Presentation: Equatable {
+		let app: String
+		let title: String
+		let body: String
+		let actions: MirroredActions
+	}
+
+	// Keep notification state across plugin recreation on reconnect.
 	private static var shownNotificationOrder: [String] = []
-	private static var notificationContentHash: [String: String] = [:]
+	private static var presentations: [String: Presentation] = [:]
+	private static var categories: [String: UNNotificationCategory] = [:]
 	private static var shownNotificationPackages: [String: String] = [:]
 	private static var iconCache: [String: String] = [:]
 	private static var pendingIconDownloads: [String: [(String?) -> Void]] = [:]
@@ -202,7 +284,6 @@ class NotificationPlugin: PluginProtocol {
 			Self.loadIconCacheFromDisk()
 		}
 
-		Self.registerNotificationCategories()
 		Self.periodicCacheCleanupIfNeeded()
 	}
 
@@ -305,10 +386,10 @@ class NotificationPlugin: PluginProtocol {
 	}
 
 	private static func retireNotification(id: String) {
-		shownNotificationIds.remove(id)
 		shownNotificationOrder.removeAll { $0 == id }
 
-		notificationContentHash.removeValue(forKey: id)
+		presentations.removeValue(forKey: id)
+		categories.removeValue(forKey: id)
 		shownNotificationPackages.removeValue(forKey: id)
 		deliveryState.invalidate(id: id)
 	}
@@ -466,14 +547,11 @@ class NotificationPlugin: PluginProtocol {
 		}
 
 		// Deduplication with update detection
-		let contentHash = "\(appName)\(title)\(text)"
-		if Self.shownNotificationIds.contains(notificationKey) {
-			// Allow through if content changed (notification update)
-			if Self.notificationContentHash[notificationKey] == contentHash {
-				return
-			}
-
-			KLog.log("[Notification] Update detected for \(notifId)")
+		let body = if text.isEmpty { ticker } else { text }
+		let actions = MirroredActions(packet: packet, code: Self.extractOTP(from: body))
+		let presentation = Presentation(app: appName, title: title, body: body, actions: actions)
+		if Self.presentations[notificationKey] == presentation {
+			return
 		}
 
 		// Filter system notifications — exact package name match only
@@ -499,12 +577,15 @@ class NotificationPlugin: PluginProtocol {
 			return
 		}
 
-		let isNew = Self.shownNotificationIds.insert(notificationKey).inserted
-		if isNew {
+		let previous = Self.presentations.updateValue(presentation, forKey: notificationKey)
+		if previous == nil {
 			Self.shownNotificationOrder.append(notificationKey)
 		}
 
-		Self.notificationContentHash[notificationKey] = contentHash
+		if previous?.actions != actions {
+			Self.categories.removeValue(forKey: notificationKey)
+		}
+
 		Self.shownNotificationPackages[notificationKey] = packageName
 		let revision = Self.deliveryState.activate(id: notificationKey)
 
@@ -512,19 +593,14 @@ class NotificationPlugin: PluginProtocol {
 		if Self.shownNotificationOrder.count > 500 {
 			let toRemove = Self.shownNotificationOrder.prefix(250)
 			for id in toRemove {
-				Self.shownNotificationIds.remove(id)
-				Self.notificationContentHash.removeValue(forKey: id)
+				Self.presentations.removeValue(forKey: id)
+				Self.categories.removeValue(forKey: id)
 				Self.shownNotificationPackages.removeValue(forKey: id)
 				Self.deliveryState.invalidate(id: id)
 			}
 
 			Self.shownNotificationOrder.removeFirst(250)
 		}
-
-		// Only show reply button for notifications that support it KDE Connect sends requestReplyId for repliable notifications (messaging apps)
-		let requestReplyId = packet.body["requestReplyId"]?.value as? String
-		let repliable = packet.body["repliable"]?.value as? Bool ?? false
-		let replyId: String? = (requestReplyId != nil || repliable) ? notifId : nil
 
 		let hasPayload = (packet.payloadSize ?? 0) > 0
 		let payloadPort = packet.payloadTransferInfo?["port"]?.asPort()
@@ -534,10 +610,10 @@ class NotificationPlugin: PluginProtocol {
 		// Check icon cache first, then fallback to SF Symbol icons for known apps
 		if let cachedPath = Self.iconCache[packageName] {
 			KLog.log("[Notification] Cache hit for \(packageName)")
-			postNotification(id: notificationKey, revision: revision, packageName: packageName, appName: appName, title: title, text: text, ticker: ticker, iconPath: cachedPath, replyId: replyId)
+			postNotification(id: notificationKey, revision: revision, packageName: packageName, iconPath: cachedPath)
 		} else if let fallbackPath = IconRenderer.fallbackIcon(for: packageName, cacheDir: Self.cacheDir) {
 			KLog.log("[Notification] Using fallback icon for \(packageName)")
-			postNotification(id: notificationKey, revision: revision, packageName: packageName, appName: appName, title: title, text: text, ticker: ticker, iconPath: fallbackPath, replyId: replyId)
+			postNotification(id: notificationKey, revision: revision, packageName: packageName, iconPath: fallbackPath)
 
 			// Still try to download the real icon if available (will replace fallback on next notification)
 			if hasPayload, let port = payloadPort, Self.pendingIconDownloads[packageName] == nil, !IconRenderer.senderPicturePackages.contains(packageName) {
@@ -551,31 +627,25 @@ class NotificationPlugin: PluginProtocol {
 			}
 		} else if hasPayload, let port = payloadPort {
 			// Post notification IMMEDIATELY without icon — don't make user wait for download
-			postNotification(id: notificationKey, revision: revision, packageName: packageName, appName: appName, title: title, text: text, ticker: ticker, iconPath: nil, replyId: replyId)
+			postNotification(id: notificationKey, revision: revision, packageName: packageName, iconPath: nil)
 
 			// Download icon in background.
 			// If successful, re-post with icon (same ID = in-place update)
 			if Self.pendingIconDownloads[packageName] == nil {
 				Self.pendingIconDownloads[packageName] = []
 				let storedCert = config.loadPairedDeviceCert(id: device.id)
-				let capturedNotifId = notificationKey
-				let capturedAppName = appName
-				let capturedTitle = title
-				let capturedText = text
-				let capturedTicker = ticker
-				let capturedReplyId = replyId
 				downloadIcon(host: (device.kdeConn?.host ?? ""), port: port, expectedSize: Int(packet.payloadSize ?? 0), packageName: packageName, storedCertData: storedCert) { [weak self] iconPath in
 					Task { @MainActor in
 						// ALWAYS clear pending state — even on failure — so future notifications can retry
 						Self.pendingIconDownloads.removeValue(forKey: packageName)
 						// Only update the version that requested this icon, never a canceled or muted one.
-						guard Self.deliveryState.isActive(id: capturedNotifId, revision: revision) else {
+						guard Self.deliveryState.isActive(id: notificationKey, revision: revision) else {
 							return
 						}
 
 						// Re-post notification with icon (same ID = in-place update)
 						if let iconPath = iconPath {
-							self?.postNotification(id: capturedNotifId, revision: revision, packageName: packageName, appName: capturedAppName, title: capturedTitle, text: capturedText, ticker: capturedTicker, iconPath: iconPath, replyId: capturedReplyId)
+							self?.postNotification(id: notificationKey, revision: revision, packageName: packageName, iconPath: iconPath)
 						} else {
 							KLog.log("[Notification] Icon download failed for \(packageName), will retry on next notification")
 						}
@@ -583,7 +653,7 @@ class NotificationPlugin: PluginProtocol {
 				}
 			}
 		} else {
-			postNotification(id: notificationKey, revision: revision, packageName: packageName, appName: appName, title: title, text: text, ticker: ticker, iconPath: nil, replyId: replyId)
+			postNotification(id: notificationKey, revision: revision, packageName: packageName, iconPath: nil)
 		}
 	}
 
@@ -593,20 +663,22 @@ class NotificationPlugin: PluginProtocol {
 		return Self.iconCache[packageName]
 	}
 
-	private func postNotification(id: String, revision: UUID, packageName: String, appName: String, title: String, text: String, ticker: String, iconPath: String?, replyId: String?) {
+	private func postNotification(id: String, revision: UUID, packageName: String, iconPath: String?) {
 		let deviceId = device.id
 		let config = self.config
-		guard Self.canDeliverNotification(id: id, revision: revision, deviceId: deviceId, packageName: packageName, config: config) else {
+		guard Self.canDeliverNotification(id: id, revision: revision, deviceId: deviceId, packageName: packageName, config: config), let presentation = Self.presentations[id] else {
 			return
 		}
 
+		let appName = presentation.app
+		let title = presentation.title
 		let content = UNMutableNotificationContent()
 		content.title = appName
 		if !title.isEmpty && title != appName {
 			content.subtitle = title
 		}
 
-		content.body = text.isEmpty ? ticker : text
+		content.body = presentation.body
 		content.sound = .default
 		content.threadIdentifier = "app-\(appName)"
 		var userInfo = ["deviceId": deviceId, "deliveryRevision": revision.uuidString]
@@ -614,16 +686,15 @@ class NotificationPlugin: PluginProtocol {
 			userInfo["androidPackageName"] = packageName
 		}
 
-		// OTP detection — check body text for verification codes
-		if let otpCode = Self.extractOTP(from: content.body) {
-			content.categoryIdentifier = "OTP_CODE"
-			userInfo["otpCode"] = otpCode
-			KLog.log("[Notification] OTP detected (\(otpCode.count) chars)")
-		} else if let replyId = replyId {
-			content.categoryIdentifier = "NOTIFICATION_REPLY"
+		if let code = presentation.actions.code {
+			userInfo["otpCode"] = code
+		}
+
+		if let replyId = presentation.actions.replyId {
 			userInfo["replyId"] = replyId
 		}
 
+		content.categoryIdentifier = Self.categoryIdentifier(for: presentation.actions, id: id)
 		content.userInfo = userInfo
 
 		if let iconPath = iconPath {
@@ -1085,6 +1156,101 @@ class NotificationPlugin: PluginProtocol {
 
 	// MARK: - Notification Categories
 
+	private static func categoryIdentifier(for actions: MirroredActions, id: String) -> String {
+		if let existing = categories[id] {
+			return existing.identifier
+		}
+
+		let buttons = actions.buttons
+		guard let first = buttons.first else {
+			return ""
+		}
+
+		if buttons.count == 1 {
+			if first.identifier == "REPLY_ACTION" {
+				return "NOTIFICATION_REPLY"
+			}
+
+			if first.identifier == "COPY_OTP" {
+				return "OTP_CODE"
+			}
+		}
+
+		let existing = categories.values.first { category in
+			category.actions.elementsEqual(buttons) { $0.identifier == $1.identifier && $0.title == $1.title }
+		}
+
+		if let existing {
+			categories[id] = existing
+
+			return existing.identifier
+		}
+
+		let identifier = UUID().uuidString
+		categories[id] = UNNotificationCategory(identifier: identifier, actions: buttons, intentIdentifiers: [])
+		registerNotificationCategories()
+
+		return identifier
+	}
+
+	static func handleAction(_ identifier: String, request: UNNotificationRequest) {
+		let info = request.content.userInfo
+		guard let deviceId = info["deviceId"] as? String, let token = info["deliveryRevision"] as? String, let revision = UUID(uuidString: token) else {
+			return
+		}
+
+		let package = info["androidPackageName"] as? String ?? ""
+		func isCurrent() -> Bool {
+			canDeliverNotification(id: request.identifier, revision: revision, deviceId: deviceId, packageName: package, config: .shared)
+		}
+
+		guard isCurrent(), let presentation = presentations[request.identifier] else {
+			return
+		}
+
+		var selected = identifier
+		if identifier == "MORE_ACTIONS" {
+			let choices = presentation.actions.overflow
+			guard !choices.isEmpty else {
+				return
+			}
+
+			guard let choice = chooseAction(app: presentation.app, title: presentation.title, choices: choices), isCurrent() else {
+				return
+			}
+
+			selected = choice
+		}
+
+		if selected == "COPY_OTP", let code = presentation.actions.code {
+			NSPasteboard.general.clearContents()
+			NSPasteboard.general.setString(code, forType: .string)
+		} else if let packet = presentation.actions.packet(for: selected) {
+			DeviceManager.shared.devices[deviceId]?.send(packet)
+		}
+	}
+
+	private static func chooseAction(app: String, title: String, choices: ArraySlice<UNNotificationAction>) -> String? {
+		let alert = NSAlert()
+		alert.messageText = app
+		alert.informativeText = title
+		let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
+		picker.autoenablesItems = false
+		for choice in choices {
+			picker.menu?.addItem(withTitle: choice.title, action: nil, keyEquivalent: "")
+		}
+
+		picker.selectItem(at: 0)
+		alert.accessoryView = picker
+		alert.addButton(withTitle: "Run Action")
+		alert.addButton(withTitle: "Cancel")
+		guard alert.runModal() == .alertFirstButtonReturn, picker.indexOfSelectedItem >= 0 else {
+			return nil
+		}
+
+		return choices[choices.startIndex + picker.indexOfSelectedItem].identifier
+	}
+
 	static func registerNotificationCategories() {
 		let replyAction = UNTextInputNotificationAction(identifier: "REPLY_ACTION", title: "Reply", options: [])
 		let replyCategory = UNNotificationCategory(identifier: "NOTIFICATION_REPLY", actions: [replyAction], intentIdentifiers: [])
@@ -1098,7 +1264,9 @@ class NotificationPlugin: PluginProtocol {
 		let copyCodeAction = UNNotificationAction(identifier: "COPY_OTP", title: "Copy Code", options: [])
 		let otpCategory = UNNotificationCategory(identifier: "OTP_CODE", actions: [copyCodeAction], intentIdentifiers: [])
 
-		UNUserNotificationCenter.current().setNotificationCategories([replyCategory, callCategory, fileCategory, otpCategory])
+		var registered: Set<UNNotificationCategory> = [replyCategory, callCategory, fileCategory, otpCategory]
+		registered.formUnion(categories.values)
+		UNUserNotificationCenter.current().setNotificationCategories(registered)
 	}
 }
 

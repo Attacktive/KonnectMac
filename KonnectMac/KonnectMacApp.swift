@@ -519,6 +519,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 				}
 			}
 
+		case let action where action == "MORE_ACTIONS" || action.hasPrefix("PHONE_"):
+			let request = response.notification.request
+			Task { @MainActor in
+				NotificationPlugin.handleAction(action, request: request)
+			}
+
 		case "MUTE_RINGER":
 			if let deviceId = userInfo["deviceId"] as? String {
 				let mutePacket = NetworkPacket(type: "kdeconnect.telephony.request_mute")
